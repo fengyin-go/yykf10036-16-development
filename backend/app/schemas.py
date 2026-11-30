@@ -29,3 +29,13 @@ class EntryPayload(BaseModel):
 class ActionPayload(BaseModel):
     action: str
     remark: str | None = None
+
+
+class SessionAttendancePayload(BaseModel):
+    """宣传教育补记场次实际到场人数。"""
+    count: int
+
+
+class SessionReschedulePayload(BaseModel):
+    """宣传教育办理场次改期：改期后的场次时间。"""
+    new_time: str

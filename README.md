@@ -77,3 +77,27 @@ npm run dev
 - 后端各业务模块位于 `backend/app/services/`，业务字段及动作由各服务声明。
 - 列表接口统一返回 `{ items, total, page, size }`，动作接口统一返回 `{ ok, message }`。
 - 状态流转只允许在 `app/services` 里改，路由层不做业务判断。
+
+## 撤展与场次改期回执
+
+展出管理执行「执行撤展」时，会扫描宣传教育中「关联展品」等于该展品的待开讲/开讲中场次，
+生成一份**场次改期回执**与**撤展待办**（同一次撤展重复登记只保留一份回执）：
+
+- 开讲中的场次：撤展不阻断，负责人仍可保存实际到场（补记实绩回写撤展待办）。
+- 待开讲的场次：撤展后不能开始旧场次，须先在宣传教育「场次办理」中办理改期；
+  改期消费回执、保留原场次可回查，改期结果回写撤展待办，全部办结后记录转为「已办结」。
+- 同展厅但不使用该展品的活动（如公益讲解）不受影响，保留原安排。
+
+跨模块接口（`backend/app/routers/cross_module.py`）：
+
+- `GET  /api/cross/exhibition-withdrawal/{exhibit_id}` 查看撤展记录（回执 + 待办）。
+- `GET  /api/cross/outreach-sessions/{activity_id}` 活动场次与负责人可办事项。
+- `POST /api/cross/outreach-sessions/{activity_id}/{session_id}/start` 开始待开讲场次。
+- `POST /api/cross/outreach-sessions/{activity_id}/{session_id}/attendance` 保存实际到场 `{count}`。
+- `POST /api/cross/outreach-sessions/{activity_id}/{session_id}/reschedule` 办理改期 `{new_time}`。
+
+验收脚本（青铜展提前撤展：上午场 12 人补记、下午场 5 人改期）：
+
+```bash
+cd backend && .venv/bin/python -m tests.test_withdrawal_session_sync
+```

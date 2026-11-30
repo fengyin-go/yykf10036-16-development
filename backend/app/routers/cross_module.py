@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
+from app.schemas import ActionResult, SessionAttendancePayload, SessionReschedulePayload
 from app.services import SERVICES, service_for
 
 router = APIRouter(prefix="/api/cross", tags=["跨模块协作"])
@@ -124,3 +125,59 @@ def expert_plan_revision(relic_name: str) -> dict[str, Any]:
         raise HTTPException(404, "必需模块不存在或方法未实现")
     result = svc.suggest_plan_revision(relic_name)
     return result
+
+
+@router.get("/exhibition-withdrawal/{exhibit_id}")
+def exhibition_withdrawal(exhibit_id: int) -> dict[str, Any]:
+    """展出管理→撤展记录：查看撤展时生成的场次改期回执与撤展待办。"""
+    svc = service_for("exhibition")
+    if not svc or not hasattr(svc, 'withdrawal_record'):
+        raise HTTPException(404, "展出模块不存在或未实现撤展记录")
+    record = svc.withdrawal_record(exhibit_id)
+    if record is None:
+        raise HTTPException(404, f"展品 {exhibit_id} 不存在或已归档")
+    return record
+
+
+@router.get("/outreach-sessions/{activity_id}")
+def outreach_sessions(activity_id: int) -> dict[str, Any]:
+    """宣传教育→活动场次：负责人刷新页面后查看各场次状态与实际可办事项。"""
+    svc = service_for("outreach")
+    if not svc or not hasattr(svc, 'activity_sessions'):
+        raise HTTPException(404, "宣传教育模块不存在或未实现场次办理")
+    result = svc.activity_sessions(activity_id)
+    if result is None:
+        raise HTTPException(404, f"活动 {activity_id} 不存在或已归档")
+    return result
+
+
+@router.post("/outreach-sessions/{activity_id}/{session_id}/start", response_model=ActionResult)
+def start_outreach_session(activity_id: int, session_id: int) -> ActionResult:
+    """开始待开讲场次；展品已撤展的旧场次会被拒绝并提示先改期。"""
+    svc = service_for("outreach")
+    if not svc or not hasattr(svc, 'start_session'):
+        raise HTTPException(404, "宣传教育模块不存在或未实现场次办理")
+    session, message = svc.start_session(activity_id, session_id)
+    return ActionResult(ok=session is not None, message=message, entry=session)
+
+
+@router.post("/outreach-sessions/{activity_id}/{session_id}/attendance", response_model=ActionResult)
+def save_session_attendance(activity_id: int, session_id: int,
+                            payload: SessionAttendancePayload) -> ActionResult:
+    """保存正在结束的实绩：开讲中的场次即使展品已撤展也可补记实际到场。"""
+    svc = service_for("outreach")
+    if not svc or not hasattr(svc, 'save_attendance'):
+        raise HTTPException(404, "宣传教育模块不存在或未实现场次办理")
+    session, message = svc.save_attendance(activity_id, session_id, payload.count)
+    return ActionResult(ok=session is not None, message=message, entry=session)
+
+
+@router.post("/outreach-sessions/{activity_id}/{session_id}/reschedule", response_model=ActionResult)
+def reschedule_outreach_session(activity_id: int, session_id: int,
+                                payload: SessionReschedulePayload) -> ActionResult:
+    """办理场次改期：消费撤展改期回执，改期结果回写撤展待办。"""
+    svc = service_for("outreach")
+    if not svc or not hasattr(svc, 'reschedule_session'):
+        raise HTTPException(404, "宣传教育模块不存在或未实现场次办理")
+    session, message = svc.reschedule_session(activity_id, session_id, payload.new_time)
+    return ActionResult(ok=session is not None, message=message, entry=session)
